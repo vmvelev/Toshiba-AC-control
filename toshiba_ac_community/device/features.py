@@ -196,8 +196,9 @@ class ToshibaAcFeatures:
                 # Haori (7c02) which reports the same bit 14 without H.DA
                 # hardware. ToshibaAcDevice learns it from observed state.
 
-            if merit_bits[15]:
-                s_ac_energy_report = True
+        # Model 5 = ducted units; their energy readings match the official app.
+        if ac_model_id in ("3", "5") and merit_bits[15]:
+            s_ac_energy_report = True
 
         return cls(
             s_ac_status,
