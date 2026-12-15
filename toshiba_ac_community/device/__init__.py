@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime
 import logging
 import struct
 import typing as t
@@ -26,6 +27,7 @@ from toshiba_ac_community.device.properties import (
     ToshibaAcAirPureIon,
     ToshibaAcDeviceEnergyConsumption,
     ToshibaAcFanMode,
+    ToshibaAcHeartbeat,
     ToshibaAcMeritA,
     ToshibaAcMeritB,
     ToshibaAcMode,
@@ -89,6 +91,8 @@ class ToshibaAcDevice:
         self._seen_independent_swing = False
         self._on_state_changed_callback = ToshibaAcDeviceCallback()
         self._on_energy_consumption_changed_callback = ToshibaAcDeviceCallback()
+        self._on_heartbeat_callback = ToshibaAcDeviceCallback()
+        self._ac_heartbeat: t.Optional[ToshibaAcHeartbeat] = None
         self._ac_energy_consumption: t.Optional[ToshibaAcDeviceEnergyConsumption] = None
         self.periodic_reload_state_task: t.Optional[asyncio.Task[None]] = None
         self.load_additional_device_info_task: t.Optional[asyncio.Task[None]] = None
@@ -181,8 +185,14 @@ class ToshibaAcDevice:
 
         logger.debug(f"[{self.name}] AC heartbeat from AMQP: {hb_data}")
 
+        self._ac_heartbeat = ToshibaAcHeartbeat.from_hbt_data(hb_data, datetime.datetime.now(datetime.timezone.utc))
+
         if self.fcu_state.update_from_hbt(hb_data):
             await self.state_changed()
+
+        # Fired for every heartbeat, even when nothing changed: the values
+        # are diagnostics and their arrival time matters as much as the values.
+        await self.on_heartbeat_callback(self)
 
     async def handle_update_ac_energy_consumption(self, val: ToshibaAcDeviceEnergyConsumption) -> None:
         if self._ac_energy_consumption != val:
@@ -458,12 +468,20 @@ class ToshibaAcDevice:
         return self._ac_energy_consumption
 
     @property
+    def ac_heartbeat(self) -> t.Optional[ToshibaAcHeartbeat]:
+        return self._ac_heartbeat
+
+    @property
     def on_state_changed_callback(self) -> ToshibaAcDeviceCallback:
         return self._on_state_changed_callback
 
     @property
     def on_energy_consumption_changed_callback(self) -> ToshibaAcDeviceCallback:
         return self._on_energy_consumption_changed_callback
+
+    @property
+    def on_heartbeat_callback(self) -> ToshibaAcDeviceCallback:
+        return self._on_heartbeat_callback
 
     @property
     def supported(self) -> ToshibaAcFeatures:
